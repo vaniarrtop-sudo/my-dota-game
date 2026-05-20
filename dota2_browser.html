@@ -1,0 +1,1343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Dota 2 Browser</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#000; overflow:hidden; font-family:'Segoe UI',sans-serif; user-select:none; }
+#gameCanvas { display:block; }
+
+/* HUD */
+#hud {
+  position:fixed; bottom:0; left:0; right:0; height:120px;
+  background:linear-gradient(to bottom,#1a1208,#0d0a04);
+  border-top:2px solid #5a3e0a;
+  display:flex; align-items:center; gap:0;
+}
+
+/* Hero portrait */
+#heroPortrait {
+  width:120px; height:120px; flex-shrink:0;
+  background:radial-gradient(circle at 40% 30%,#3a2a6a,#1a0f3a);
+  border-right:2px solid #5a3e0a;
+  display:flex; align-items:center; justify-content:center;
+  position:relative; overflow:hidden;
+}
+#heroPortrait canvas { width:100%; height:100%; }
+
+/* Stats bars */
+#statsBars {
+  flex:1; padding:8px 12px; display:flex; flex-direction:column; gap:4px;
+}
+.bar-row { display:flex; align-items:center; gap:6px; }
+.bar-label { color:#aaa; font-size:10px; width:10px; text-align:center; }
+.bar-bg { flex:1; height:14px; background:#111; border-radius:2px; overflow:hidden; border:1px solid #333; position:relative; }
+.bar-fill { height:100%; border-radius:2px; transition:width 0.3s; }
+.hp-fill { background:linear-gradient(to right,#1a7a1a,#22aa22); }
+.mp-fill { background:linear-gradient(to right,#1a3a8a,#2255cc); }
+.xp-fill { background:linear-gradient(to right,#5a2a8a,#8822cc); }
+.bar-text { position:absolute; right:4px; top:50%; transform:translateY(-50%); font-size:10px; color:#fff; text-shadow:1px 1px 2px #000; }
+
+/* Level indicator */
+#levelBadge {
+  width:32px; height:32px; background:#2a1a05; border:2px solid #c8a030;
+  border-radius:50%; display:flex; align-items:center; justify-content:center;
+  color:#ffcc44; font-weight:bold; font-size:14px; margin:0 4px;
+}
+
+/* Abilities */
+#abilities {
+  display:flex; gap:4px; padding:4px 8px; align-items:center;
+}
+.ability-slot {
+  width:54px; height:54px; background:#111; border:2px solid #444;
+  border-radius:4px; cursor:pointer; position:relative;
+  display:flex; align-items:center; justify-content:center;
+  font-size:9px; color:#888; overflow:hidden;
+  transition:border-color 0.2s;
+}
+.ability-slot:hover { border-color:#c8a030; }
+.ability-slot.active { border-color:#44aaff; }
+.ability-icon { font-size:20px; }
+.ability-key { position:absolute; bottom:1px; left:1px; background:rgba(0,0,0,0.7); color:#ccc; font-size:8px; padding:0 2px; border-radius:2px; }
+.ability-cd { position:absolute; top:0;left:0;right:0;bottom:0; background:rgba(0,0,0,0.7); display:flex; align-items:center; justify-content:center; color:#aaa; font-size:14px; font-weight:bold; border-radius:2px; }
+.ability-cd.hidden { display:none; }
+.ability-slot.ultimate { border-color:#882200; width:60px; height:60px; }
+.ability-slot.ultimate:hover { border-color:#ff4400; }
+
+/* Items */
+#items {
+  display:grid; grid-template-columns:repeat(3,56px); grid-template-rows:repeat(2,56px);
+  gap:3px; padding:4px 8px;
+}
+.item-slot {
+  width:56px; height:56px; background:#0a0a0a; border:1px solid #333;
+  border-radius:3px; cursor:pointer; display:flex; align-items:center; justify-content:center;
+  font-size:22px; position:relative; transition:border-color 0.15s;
+}
+.item-slot:hover { border-color:#c8a030; }
+.item-slot.empty { color:#222; font-size:14px; }
+
+/* Gold & stats */
+#goldPanel {
+  display:flex; flex-direction:column; gap:4px; padding:4px 12px; min-width:100px;
+  border-left:1px solid #333;
+}
+.gold-amount { color:#ffd700; font-size:18px; font-weight:bold; display:flex; align-items:center; gap:4px; }
+.stat-line { color:#aaa; font-size:10px; }
+.stat-val { color:#fff; }
+
+/* Minimap */
+#minimap {
+  width:120px; height:120px; position:relative; flex-shrink:0;
+  border-left:2px solid #5a3e0a; overflow:hidden;
+  background:#0a1a0a;
+}
+#minimap canvas { width:100%; height:100%; }
+
+/* Clock */
+#clock {
+  position:fixed; top:8px; left:50%; transform:translateX(-50%);
+  background:rgba(0,0,0,0.8); border:1px solid #5a3e0a;
+  color:#fff; padding:4px 16px; border-radius:4px;
+  font-size:18px; font-weight:bold; letter-spacing:2px;
+  text-align:center;
+}
+#gametime { font-size:11px; color:#aaa; text-align:center; }
+
+/* Kill feed */
+#killfeed {
+  position:fixed; top:40px; right:8px;
+  display:flex; flex-direction:column; gap:3px; align-items:flex-end;
+}
+.kill-entry {
+  background:rgba(0,0,0,0.75); border:1px solid #444;
+  padding:3px 8px; border-radius:3px; font-size:11px; color:#fff;
+  animation:fadein 0.3s ease;
+  white-space:nowrap;
+}
+@keyframes fadein { from{opacity:0;transform:translateX(20px)} to{opacity:1;transform:none} }
+
+/* Score bar */
+#scorebar {
+  position:fixed; top:0; left:50%; transform:translateX(-50%);
+  background:rgba(0,0,0,0.85); border:1px solid #333;
+  border-top:none; border-radius:0 0 8px 8px;
+  display:flex; align-items:center; gap:0; overflow:hidden;
+  min-width:260px;
+}
+.score-radiant { background:linear-gradient(to right,#0a2a0a,#153015); color:#44dd44; padding:4px 16px; font-size:16px; font-weight:bold; }
+.score-dire { background:linear-gradient(to right,#2a0a0a,#301515); color:#dd4444; padding:4px 16px; font-size:16px; font-weight:bold; }
+.score-sep { color:#666; padding:0 4px; font-size:14px; background:#111; padding:4px; }
+
+/* Tooltips */
+#tooltip {
+  position:fixed; background:#1a1208; border:1px solid #5a3e0a;
+  color:#ddd; padding:8px 12px; border-radius:4px; font-size:12px;
+  pointer-events:none; display:none; z-index:100; max-width:200px;
+}
+#tooltip h4 { color:#ffd700; margin-bottom:4px; font-size:13px; }
+#tooltip .mana-cost { color:#5599ff; font-size:11px; }
+#tooltip .cooldown { color:#aaa; font-size:11px; }
+
+/* Chat */
+#chat {
+  position:fixed; bottom:125px; left:8px; width:280px;
+  display:flex; flex-direction:column; gap:2px;
+  pointer-events:none;
+}
+.chat-line { color:#fff; font-size:11px; background:rgba(0,0,0,0.4); padding:1px 6px; border-radius:2px; }
+.chat-line.ally { color:#44ffaa; }
+.chat-line.system { color:#ffcc44; }
+
+/* Notification */
+#notification {
+  position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+  color:#fff; font-size:28px; font-weight:bold; text-shadow:0 0 20px currentColor;
+  pointer-events:none; opacity:0; transition:opacity 0.5s;
+  z-index:200; text-align:center;
+}
+
+/* Floating damage numbers */
+.dmg-num {
+  position:fixed; font-weight:bold; font-size:16px; pointer-events:none;
+  text-shadow:1px 1px 3px #000; z-index:50;
+  animation:floatup 1s ease-out forwards;
+}
+@keyframes floatup { 0%{opacity:1;transform:translateY(0)} 100%{opacity:0;transform:translateY(-40px)} }
+
+/* Right panel — hero portrait big */
+#heroInfo {
+  flex-shrink:0; width:60px; display:flex; flex-direction:column; align-items:center; padding:4px; border-right:1px solid #333;
+}
+.hero-level-circle {
+  width:24px; height:24px; border-radius:50%; background:#2a1a05; border:1px solid #c8a030;
+  color:#ffc; font-size:11px; font-weight:bold; display:flex; align-items:center; justify-content:center;
+  margin-top:2px;
+}
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<div id="clock">
+  <div id="clockDisplay">00:00</div>
+  <div id="gametime">Nighttime</div>
+</div>
+
+<div id="scorebar">
+  <div class="score-radiant">🌿 <span id="radiantScore">0</span></div>
+  <div class="score-sep">—</div>
+  <div class="score-dire"><span id="direScore">0</span> 💀</div>
+</div>
+
+<div id="killfeed"></div>
+
+<div id="chat">
+  <div class="chat-line system">⚔️ Game begins!</div>
+</div>
+
+<div id="hud">
+  <div id="heroPortrait">
+    <canvas id="portraitCanvas" width="120" height="120"></canvas>
+  </div>
+
+  <div id="heroInfo">
+    <div class="hero-level-circle" id="levelCircle">1</div>
+  </div>
+
+  <div id="statsBars">
+    <div class="bar-row">
+      <div class="bar-label" style="color:#44dd44">♥</div>
+      <div class="bar-bg"><div class="bar-fill hp-fill" id="hpBar" style="width:100%"></div><span class="bar-text" id="hpText">1000/1000</span></div>
+    </div>
+    <div class="bar-row">
+      <div class="bar-label" style="color:#4488ff">✦</div>
+      <div class="bar-bg"><div class="bar-fill mp-fill" id="mpBar" style="width:100%"></div><span class="bar-text" id="mpText">500/500</span></div>
+    </div>
+    <div class="bar-row">
+      <div class="bar-label" style="color:#aa44ff">★</div>
+      <div class="bar-bg" style="height:10px"><div class="bar-fill xp-fill" id="xpBar" style="width:0%"></div><span class="bar-text" id="xpText">0/200</span></div>
+    </div>
+    <div style="display:flex; gap:12px; margin-top:2px;">
+      <span style="color:#ccc; font-size:10px;">⚔️ <span id="atkStat">55</span></span>
+      <span style="color:#ccc; font-size:10px;">🛡️ <span id="defStat">5</span></span>
+      <span style="color:#ccc; font-size:10px;">⚡ <span id="spdStat">310</span></span>
+    </div>
+  </div>
+
+  <div id="abilities">
+    <div class="ability-slot" data-ability="0" title="Mystic Flare" onclick="useAbility(0)">
+      <div class="ability-icon">🔥</div>
+      <div class="ability-key">Q</div>
+      <div class="ability-cd hidden" id="cd0"></div>
+    </div>
+    <div class="ability-slot" data-ability="1" title="Arcane Bolt" onclick="useAbility(1)">
+      <div class="ability-icon">⚡</div>
+      <div class="ability-key">W</div>
+      <div class="ability-cd hidden" id="cd1"></div>
+    </div>
+    <div class="ability-slot" data-ability="2" title="Ancient Seal" onclick="useAbility(2)">
+      <div class="ability-icon">🌀</div>
+      <div class="ability-key">E</div>
+      <div class="ability-cd hidden" id="cd2"></div>
+    </div>
+    <div class="ability-slot ultimate" data-ability="3" title="Laguna Blade" onclick="useAbility(3)">
+      <div class="ability-icon">💥</div>
+      <div class="ability-key">R</div>
+      <div class="ability-cd hidden" id="cd3"></div>
+    </div>
+  </div>
+
+  <div id="items">
+    <div class="item-slot" id="item0" title="Power Treads">👟</div>
+    <div class="item-slot" id="item1" title="Dagon">🔮</div>
+    <div class="item-slot" id="item2" title="Eul's Scepter">🌪️</div>
+    <div class="item-slot" id="item3" title="Aghanim's Scepter">💎</div>
+    <div class="item-slot empty" id="item4">+</div>
+    <div class="item-slot empty" id="item5">+</div>
+  </div>
+
+  <div id="goldPanel">
+    <div class="gold-amount">🪙 <span id="goldDisplay">625</span></div>
+    <div class="stat-line">Reliable: <span class="stat-val" id="reliableGold">625</span></div>
+    <div class="stat-line">GPM: <span class="stat-val" id="gpmDisplay">310</span></div>
+    <div class="stat-line">Net Worth: <span class="stat-val" id="netWorth">2500</span></div>
+    <div class="stat-line">Last Hits: <span class="stat-val" id="lastHits">0</span></div>
+    <div class="stat-line">Denies: <span class="stat-val" id="denies">0</span></div>
+    <div class="stat-line">KDA: <span class="stat-val" id="kdaDisplay">0/0/0</span></div>
+  </div>
+
+  <div id="minimap">
+    <canvas id="minimapCanvas" width="120" height="120"></canvas>
+  </div>
+</div>
+
+<div id="tooltip">
+  <h4 id="ttTitle"></h4>
+  <div id="ttDesc"></div>
+  <div class="mana-cost" id="ttMana"></div>
+  <div class="cooldown" id="ttCD"></div>
+</div>
+
+<div id="notification"></div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const minimapCanvas = document.getElementById('minimapCanvas');
+const mmCtx = minimapCanvas.getContext('2d');
+const portraitCanvas = document.getElementById('portraitCanvas');
+const pCtx = portraitCanvas.getContext('2d');
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight - 120;
+
+// ===== GAME STATE =====
+const TILE = 40;
+const MAP_W = 40, MAP_H = 40;
+const PX_W = MAP_W * TILE, PX_H = MAP_H * TILE;
+
+let camera = { x: 0, y: 0 };
+let gameTime = 0;
+let gold = 625;
+let kills = 0, deaths = 0, assists = 0;
+let lastHits = 0, denies = 0;
+let radiantKills = 0, direKills = 0;
+let selectedAbility = -1;
+
+const abilityCooldowns = [0, 0, 0, 0];
+const abilityMaxCD = [8, 6, 10, 90];
+const abilityManaCost = [120, 80, 100, 280];
+const abilityNames = ['Mystic Flare', 'Arcane Bolt', 'Ancient Seal', 'Laguna Blade'];
+const abilityDescs = ['Rains down a column of blazing magical energy in an area.','Sends a slow-moving bolt of arcane energy at an enemy.','Seals an enemy hero from casting spells.','Instantly blasts a target with a bolt of lightning.'];
+
+const hero = {
+  x: PX_W * 0.25, y: PX_H * 0.75,
+  vx: 0, vy: 0,
+  hp: 1000, maxHp: 1000,
+  mp: 500, maxMp: 500,
+  xp: 0, maxXp: 200, level: 1,
+  speed: 310,
+  radius: 16,
+  angle: 0,
+  moving: false,
+  targetX: null, targetY: null,
+  atk: 55, def: 5,
+  alive: true, respawnTime: 0,
+  kills: 0, deaths: 0, assists: 0,
+  color: '#4488ff',
+  isPlayer: true,
+  name: 'Lina'
+};
+
+// Map terrain
+const terrain = [];
+for (let y = 0; y < MAP_H; y++) {
+  terrain[y] = [];
+  for (let x = 0; x < MAP_W; x++) {
+    // Rivers diagonals
+    const d1 = Math.abs((x + y) - 20);
+    const d2 = Math.abs((x - y) - 0) < 2 && x > 10 && x < 30;
+    const isRiver = (d1 < 1 && ((x < 15 || x > 25)));
+    const isTrees = (x < 3 || x > 37 || y < 3 || y > 37) ||
+      (x > 5 && x < 12 && y > 5 && y < 12) ||
+      (x > 28 && x < 35 && y > 28 && y < 35) ||
+      (x > 5 && x < 10 && y > 28 && y < 35) ||
+      (x > 28 && x < 35 && y > 5 && y < 12);
+    terrain[y][x] = isRiver ? 'river' : isTrees ? 'trees' : 'ground';
+  }
+}
+
+// Lanes — Radiant bottom-left to top-right
+const lanes = {
+  top: [{x:2,y:2},{x:10,y:2},{x:20,y:2},{x:30,y:2},{x:38,y:2},{x:38,y:10},{x:38,y:20},{x:38,y:30}],
+  mid: [{x:2,y:38},{x:8,y:32},{x:14,y:26},{x:20,y:20},{x:26,y:14},{x:32,y:8},{x:38,y:2}],
+  bot: [{x:2,y:38},{x:2,y:30},{x:2,y:20},{x:2,y:10},{x:2,y:2},{x:10,y:2},{x:20,y:2},{x:38,y:2}]
+};
+
+// Towers
+const towers = [
+  // Radiant
+  {x:3*TILE,y:36*TILE, team:'radiant', hp:1800, maxHp:1800, range:700, radius:20, alive:true},
+  {x:5*TILE,y:36*TILE, team:'radiant', hp:1800, maxHp:1800, range:700, radius:20, alive:true},
+  {x:3*TILE,y:30*TILE, team:'radiant', hp:1800, maxHp:1800, range:700, radius:20, alive:true},
+  {x:15*TILE,y:25*TILE, team:'radiant', hp:1600, maxHp:1600, range:700, radius:20, alive:true},
+  {x:25*TILE,y:15*TILE, team:'dire', hp:1600, maxHp:1600, range:700, radius:20, alive:true},
+  {x:35*TILE,y:5*TILE, team:'dire', hp:1800, maxHp:1800, range:700, radius:20, alive:true},
+  {x:37*TILE,y:5*TILE, team:'dire', hp:1800, maxHp:1800, range:700, radius:20, alive:true},
+  {x:35*TILE,y:10*TILE, team:'dire', hp:1800, maxHp:1800, range:700, radius:20, alive:true},
+];
+
+// Ancient
+const ancients = [
+  {x:3.5*TILE, y:36.5*TILE, team:'radiant', hp:4500, maxHp:4500, radius:36, alive:true},
+  {x:36.5*TILE, y:3.5*TILE, team:'dire', hp:4500, maxHp:4500, radius:36, alive:true},
+];
+
+// Creeps
+const creeps = [];
+let creepTimer = 0;
+
+function spawnCreepWave() {
+  const midPoints = lanes.mid;
+  // Radiant creeps going up-right
+  for (let i = 0; i < 3; i++) {
+    creeps.push({
+      x: midPoints[0].x*TILE + (Math.random()-0.5)*20,
+      y: midPoints[0].y*TILE + (Math.random()-0.5)*20,
+      team:'radiant', hp:700, maxHp:700, atk:60, def:2,
+      radius:10, speed:220, gold:67, xp:80,
+      pathIndex:0, path:lanes.mid.map(p=>({x:p.x*TILE,y:p.y*TILE})),
+      alive:true, atkTimer:0, target:null,
+      color:'#22aa44', isCreep:true
+    });
+  }
+  // Dire creeps going down-left
+  const revMid = [...lanes.mid].reverse();
+  for (let i = 0; i < 3; i++) {
+    creeps.push({
+      x: revMid[0].x*TILE + (Math.random()-0.5)*20,
+      y: revMid[0].y*TILE + (Math.random()-0.5)*20,
+      team:'dire', hp:700, maxHp:700, atk:60, def:2,
+      radius:10, speed:220, gold:67, xp:80,
+      pathIndex:0, path:revMid.map(p=>({x:p.x*TILE,y:p.y*TILE})),
+      alive:true, atkTimer:0, target:null,
+      color:'#cc2222', isCreep:true
+    });
+  }
+}
+
+// Enemy heroes
+const enemies = [
+  {
+    x:36*TILE, y:4*TILE, hp:950, maxHp:950, mp:400, maxMp:400,
+    speed:290, radius:14, angle:0, atk:60, def:3,
+    alive:true, respawnTime:0, team:'dire',
+    color:'#dd2244', name:'Invoker', isAI:true,
+    atkTimer:0, moveTimer:0, wanderX:36*TILE, wanderY:4*TILE,
+    kills:0, deaths:0
+  },
+  {
+    x:20*TILE, y:20*TILE, hp:1100, maxHp:1100, mp:200, maxMp:200,
+    speed:280, radius:14, angle:0, atk:75, def:8,
+    alive:true, respawnTime:0, team:'dire',
+    color:'#ff8800', name:'Axe', isAI:true,
+    atkTimer:0, moveTimer:0, wanderX:20*TILE, wanderY:20*TILE,
+    kills:0, deaths:0
+  }
+];
+
+// Projectiles
+const projectiles = [];
+
+// Particles
+const particles = [];
+
+// Click target
+let clickTarget = null;
+
+// ===== INPUT =====
+const keys = {};
+document.addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === 'q') useAbility(0);
+  if (e.key === 'w') useAbility(1);
+  if (e.key === 'e') useAbility(2);
+  if (e.key === 'r') useAbility(3);
+  if (e.key === ' ') centerCamera();
+  e.preventDefault && e.key === ' ' && e.preventDefault();
+});
+document.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+canvas.addEventListener('contextmenu', e => { e.preventDefault(); });
+
+canvas.addEventListener('mousedown', e => {
+  const wx = e.clientX + camera.x;
+  const wy = e.clientY + camera.y;
+  if (e.button === 2 || (e.button === 0 && selectedAbility === -1)) {
+    // Right click = move
+    hero.targetX = wx;
+    hero.targetY = wy;
+    hero.moving = true;
+    clickTarget = {x: e.clientX, y: e.clientY, t: 0.5};
+    // Check attack target
+    let attacked = false;
+    for (const c of creeps) {
+      if (!c.alive || c.team === 'radiant') continue;
+      const dx = c.x - wx, dy = c.y - wy;
+      if (Math.sqrt(dx*dx+dy*dy) < c.radius + 20) {
+        spawnProjectile(hero, c, '#88ccff', 70, () => {
+          damageUnit(c, hero.atk + Math.random()*10);
+          if (!c.alive) { lastHits++; gold += c.gold; document.getElementById('lastHits').textContent = lastHits; }
+        });
+        attacked = true;
+        break;
+      }
+    }
+    for (const en of enemies) {
+      if (!en.alive) continue;
+      const dx = en.x - wx, dy = en.y - wy;
+      if (Math.sqrt(dx*dx+dy*dy) < en.radius + 20) {
+        spawnProjectile(hero, en, '#88ccff', 70, () => {
+          damageUnit(en, hero.atk + Math.random()*10);
+          if (!en.alive) { kills++; hero.kills++; gold += 300; radiantKills++; updateKills(); addKillfeed(`🌿 ${hero.name} killed ${en.name}!`, '#44ffaa'); }
+        });
+        attacked = true;
+        break;
+      }
+    }
+    if (!attacked && selectedAbility >= 0) {
+      castAbilityAt(selectedAbility, wx, wy);
+      selectedAbility = -1;
+    }
+  }
+  if (e.button === 0 && selectedAbility >= 0) {
+    castAbilityAt(selectedAbility, wx, wy);
+    selectedAbility = -1;
+  }
+});
+
+canvas.addEventListener('mousemove', e => {
+  // Edge scroll
+  const speed = 20;
+  const margin = 20;
+  if (e.clientX < margin) camera.x = Math.max(0, camera.x - speed);
+  if (e.clientX > canvas.width - margin) camera.x = Math.min(PX_W - canvas.width, camera.x + speed);
+  if (e.clientY < margin) camera.y = Math.max(0, camera.y - speed);
+  if (e.clientY > canvas.height - margin) camera.y = Math.min(PX_H - canvas.height, camera.y + speed);
+});
+
+function centerCamera() {
+  camera.x = Math.max(0, Math.min(PX_W - canvas.width, hero.x - canvas.width/2));
+  camera.y = Math.max(0, Math.min(PX_H - canvas.height, hero.y - canvas.height/2));
+}
+
+// ===== ABILITY SYSTEM =====
+const abilityColors = ['#ff6622','#4488ff','#aa44ff','#ff2200'];
+
+function useAbility(idx) {
+  if (!hero.alive) return;
+  if (abilityCooldowns[idx] > 0) { showNotif('On cooldown!'); return; }
+  if (hero.mp < abilityManaCost[idx]) { showNotif('Not enough mana!'); return; }
+  selectedAbility = idx;
+  showNotif(`Cast: ${abilityNames[idx]}`);
+}
+
+function castAbilityAt(idx, wx, wy) {
+  hero.mp -= abilityManaCost[idx];
+  abilityCooldowns[idx] = abilityMaxCD[idx];
+  const col = abilityColors[idx];
+
+  if (idx === 0) { // AoE fire
+    for (let i = 0; i < 30; i++) particles.push({
+      x:wx, y:wy, vx:(Math.random()-0.5)*4, vy:(Math.random()-0.5)*4,
+      life:1, color:col, size:8+Math.random()*12
+    });
+    for (const en of enemies) {
+      if (!en.alive) continue;
+      const d = dist(en.x,en.y,wx,wy);
+      if (d < 200) { damageUnit(en, 280 + Math.random()*60); if (!en.alive) heroKilledEnemy(en); }
+    }
+    for (const c of creeps) {
+      if (!c.alive || c.team === 'radiant') continue;
+      const d = dist(c.x,c.y,wx,wy);
+      if (d < 200) { damageUnit(c, 280 + Math.random()*60); if (!c.alive) heroKilledCreep(c); }
+    }
+  } else if (idx === 1) { // Single bolt
+    const tgt = nearestEnemy(wx, wy, 600);
+    if (tgt) spawnProjectile(hero, tgt, col, 50, () => {
+      damageUnit(tgt, 180 + Math.random()*40);
+      if (!tgt.alive) { if (tgt.isCreep) heroKilledCreep(tgt); else heroKilledEnemy(tgt); }
+    });
+  } else if (idx === 2) { // Silence
+    const tgt = nearestEnemy(wx, wy, 600);
+    if (tgt) {
+      tgt.silenced = 4;
+      for (let i = 0; i < 15; i++) particles.push({
+        x:tgt.x, y:tgt.y, vx:(Math.random()-0.5)*2, vy:(Math.random()-0.5)*2,
+        life:1, color:'#aa44ff', size:6
+      });
+    }
+  } else if (idx === 3) { // Ultimate
+    const tgt = nearestEnemy(wx, wy, 700);
+    if (tgt) {
+      const dmg = 650 + Math.random()*100;
+      spawnProjectile(hero, tgt, col, 80, () => {
+        damageUnit(tgt, dmg);
+        for (let i = 0; i < 20; i++) particles.push({
+          x:tgt.x, y:tgt.y, vx:(Math.random()-0.5)*6, vy:(Math.random()-0.5)*6,
+          life:1.5, color:col, size:12
+        });
+        if (!tgt.alive) { if (tgt.isCreep) heroKilledCreep(tgt); else heroKilledEnemy(tgt); }
+      });
+      showNotif('LAGUNA BLADE!');
+    }
+  }
+}
+
+function nearestEnemy(wx, wy, range) {
+  let best = null, bestD = range;
+  for (const en of enemies) {
+    if (!en.alive) continue;
+    const d = dist(en.x, en.y, wx, wy);
+    if (d < bestD) { bestD = d; best = en; }
+  }
+  for (const c of creeps) {
+    if (!c.alive || c.team === 'radiant') continue;
+    const d = dist(c.x, c.y, wx, wy);
+    if (d < bestD) { bestD = d; best = c; }
+  }
+  return best;
+}
+
+function heroKilledCreep(c) {
+  lastHits++;
+  gold += c.gold;
+  hero.xp += c.xp;
+  document.getElementById('lastHits').textContent = lastHits;
+  checkLevelUp();
+  spawnFloatingText(c.x - camera.x, c.y - camera.y, '+'+c.gold+'g', '#ffd700');
+}
+
+function heroKilledEnemy(en) {
+  kills++;
+  hero.kills++;
+  gold += 300;
+  radiantKills++;
+  updateKills();
+  hero.xp += 300;
+  checkLevelUp();
+  addKillfeed(`🌿 ${hero.name} killed ${en.name}!`, '#44ffaa');
+  showNotif('HERO SLAIN!');
+  spawnFloatingText(en.x - camera.x, en.y - camera.y, '+300g', '#ffd700');
+  en.respawnTime = 30;
+  setTimeout(() => {
+    en.hp = en.maxHp;
+    en.alive = true;
+    en.x = en.wanderX;
+    en.y = en.wanderY;
+  }, 30000);
+}
+
+function checkLevelUp() {
+  while (hero.xp >= hero.maxXp && hero.level < 25) {
+    hero.xp -= hero.maxXp;
+    hero.level++;
+    hero.maxXp = Math.floor(200 * Math.pow(1.25, hero.level - 1));
+    hero.maxHp += 80;
+    hero.hp = Math.min(hero.maxHp, hero.hp + 200);
+    hero.maxMp += 35;
+    hero.mp = Math.min(hero.maxMp, hero.mp + 80);
+    showNotif(`LEVEL ${hero.level}!`);
+    document.getElementById('levelCircle').textContent = hero.level;
+  }
+}
+
+function damageUnit(unit, dmg) {
+  if (!unit.alive) return;
+  const actual = Math.max(1, dmg - (unit.def || 0));
+  unit.hp -= actual;
+  spawnFloatingText(unit.x - camera.x, unit.y - camera.y, '-'+Math.round(actual), unit.team === 'radiant' ? '#ff4444' : '#ff8844');
+  if (unit.hp <= 0) { unit.hp = 0; unit.alive = false; }
+}
+
+// ===== PROJECTILE =====
+function spawnProjectile(from, to, color, speed, onHit) {
+  projectiles.push({
+    x: from.x, y: from.y,
+    target: to, speed, color, onHit, size: 5
+  });
+}
+
+// ===== AI =====
+function updateAI(dt) {
+  for (const en of enemies) {
+    if (!en.alive) continue;
+    en.moveTimer -= dt;
+    en.atkTimer -= dt;
+    if (en.silenced > 0) en.silenced -= dt;
+
+    // Aggro if hero nearby
+    const heroD = dist(en.x, en.y, hero.x, hero.y);
+    if (heroD < 400 && hero.alive) {
+      // Move toward hero
+      const ang = Math.atan2(hero.y - en.y, hero.x - en.x);
+      if (heroD > 100) {
+        en.x += Math.cos(ang) * en.speed * dt;
+        en.y += Math.sin(ang) * en.speed * dt;
+      }
+      // Attack
+      if (heroD < 130 && en.atkTimer <= 0) {
+        en.atkTimer = 1.5;
+        spawnProjectile(en, hero, en.color, 60, () => {
+          if (hero.alive) {
+            damageUnit(hero, en.atk + Math.random()*15);
+            if (!hero.alive) {
+              deaths++;
+              direKills++;
+              updateKills();
+              addKillfeed(`💀 ${en.name} killed ${hero.name}!`, '#ff4444');
+              hero.respawnTime = 8;
+              setTimeout(() => {
+                hero.hp = hero.maxHp * 0.5;
+                hero.mp = hero.maxMp * 0.5;
+                hero.alive = true;
+                hero.x = 3*TILE; hero.y = 37*TILE;
+                hero.targetX = null;
+                centerCamera();
+                showNotif('Respawned');
+              }, 8000);
+              showNotif('YOU DIED', true);
+            }
+          }
+        });
+      }
+    } else {
+      // Wander near base
+      if (en.moveTimer <= 0) {
+        en.moveTimer = 2 + Math.random()*3;
+        en.gx = en.wanderX + (Math.random()-0.5)*200;
+        en.gy = en.wanderY + (Math.random()-0.5)*200;
+      }
+      if (en.gx) {
+        const ang = Math.atan2(en.gy - en.y, en.gx - en.x);
+        const d = dist(en.x, en.y, en.gx, en.gy);
+        if (d > 10) {
+          en.x += Math.cos(ang) * en.speed * 0.5 * dt;
+          en.y += Math.sin(ang) * en.speed * 0.5 * dt;
+        }
+      }
+    }
+    en.x = Math.max(0, Math.min(PX_W, en.x));
+    en.y = Math.max(0, Math.min(PX_H, en.y));
+  }
+}
+
+// ===== CREEP AI =====
+function updateCreeps(dt) {
+  for (const c of creeps) {
+    if (!c.alive) continue;
+    c.atkTimer -= dt;
+
+    // Follow path
+    if (c.pathIndex < c.path.length) {
+      const pt = c.path[c.pathIndex];
+      const dx = pt.x - c.x, dy = pt.y - c.y;
+      const d = Math.sqrt(dx*dx+dy*dy);
+      if (d < 20) {
+        c.pathIndex++;
+      } else {
+        c.x += (dx/d) * c.speed * dt;
+        c.y += (dy/d) * c.speed * dt;
+      }
+    }
+
+    // Attack enemy hero if nearby (dire creeps attack radiant hero)
+    if (c.team === 'dire' && hero.alive) {
+      const d = dist(c.x, c.y, hero.x, hero.y);
+      if (d < 120 && c.atkTimer <= 0) {
+        c.atkTimer = 1.0;
+        spawnProjectile(c, hero, c.color, 50, () => {
+          if (hero.alive) damageUnit(hero, c.atk + Math.random()*8);
+        });
+      }
+    }
+  }
+  // Remove dead creeps after a bit
+  for (let i = creeps.length-1; i >= 0; i--) {
+    if (!creeps[i].alive) creeps.splice(i, 1);
+  }
+}
+
+// ===== DRAWING =====
+function drawMap() {
+  for (let ty = 0; ty < MAP_H; ty++) {
+    for (let tx = 0; tx < MAP_W; tx++) {
+      const px = tx*TILE - camera.x;
+      const py = ty*TILE - camera.y;
+      if (px > canvas.width+TILE || px < -TILE || py > canvas.height+TILE || py < -TILE) continue;
+      const t = terrain[ty][tx];
+      if (t === 'ground') {
+        ctx.fillStyle = ((tx+ty)%2===0) ? '#2a3a1a' : '#253516';
+      } else if (t === 'river') {
+        ctx.fillStyle = ((tx+ty)%2===0) ? '#1a3050' : '#152845';
+      } else {
+        ctx.fillStyle = ((tx+ty)%2===0) ? '#1a2a0a' : '#152208';
+      }
+      ctx.fillRect(px, py, TILE, TILE);
+      if (t === 'trees') {
+        ctx.fillStyle = 'rgba(0,80,0,0.4)';
+        ctx.fillRect(px, py, TILE, TILE);
+      }
+    }
+  }
+
+  // Lane markers
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 1; i < lanes.mid.length; i++) {
+    const a = lanes.mid[i-1], b = lanes.mid[i];
+    ctx.moveTo(a.x*TILE - camera.x + TILE/2, a.y*TILE - camera.y + TILE/2);
+    ctx.lineTo(b.x*TILE - camera.x + TILE/2, b.y*TILE - camera.y + TILE/2);
+  }
+  ctx.stroke();
+}
+
+function drawTowers() {
+  for (const t of towers) {
+    if (!t.alive) continue;
+    const sx = t.x - camera.x, sy = t.y - camera.y;
+    if (sx < -40 || sx > canvas.width+40 || sy < -40 || sy > canvas.height+40) continue;
+
+    ctx.fillStyle = t.team === 'radiant' ? '#004422' : '#440011';
+    ctx.beginPath();
+    ctx.arc(sx, sy, t.radius, 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.strokeStyle = t.team === 'radiant' ? '#22dd66' : '#dd2244';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(sx, sy, t.radius, 0, Math.PI*2);
+    ctx.stroke();
+
+    // HP bar
+    ctx.fillStyle = '#111';
+    ctx.fillRect(sx - 20, sy - 28, 40, 6);
+    ctx.fillStyle = t.team === 'radiant' ? '#22dd66' : '#dd2244';
+    ctx.fillRect(sx - 20, sy - 28, 40 * (t.hp/t.maxHp), 6);
+
+    // Icon
+    ctx.fillStyle = '#fff';
+    ctx.font = '14px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('⚔', sx, sy);
+  }
+}
+
+function drawAncients() {
+  for (const a of ancients) {
+    if (!a.alive) continue;
+    const sx = a.x - camera.x, sy = a.y - camera.y;
+    if (sx < -60 || sx > canvas.width+60 || sy < -60 || sy > canvas.height+60) continue;
+
+    ctx.fillStyle = a.team === 'radiant' ? '#003311' : '#330011';
+    ctx.strokeStyle = a.team === 'radiant' ? '#44ffaa' : '#ff4466';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    // Diamond shape
+    ctx.moveTo(sx, sy-a.radius);
+    ctx.lineTo(sx+a.radius, sy);
+    ctx.lineTo(sx, sy+a.radius);
+    ctx.lineTo(sx-a.radius, sy);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = '#fff';
+    ctx.font = '18px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(a.team === 'radiant' ? '🌿' : '💀', sx, sy);
+
+    // HP
+    ctx.fillStyle = '#111';
+    ctx.fillRect(sx - 30, sy - a.radius - 12, 60, 7);
+    ctx.fillStyle = a.team === 'radiant' ? '#44ffaa' : '#ff4466';
+    ctx.fillRect(sx - 30, sy - a.radius - 12, 60 * (a.hp/a.maxHp), 7);
+  }
+}
+
+function drawUnit(u, isHero) {
+  if (!u.alive) return;
+  const sx = u.x - camera.x, sy = u.y - camera.y;
+  if (sx < -30 || sx > canvas.width+30 || sy < -30 || sy > canvas.height+30) return;
+
+  const r = u.radius;
+
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath();
+  ctx.ellipse(sx, sy+r-2, r*0.8, r*0.3, 0, 0, Math.PI*2);
+  ctx.fill();
+
+  // Body
+  const grad = ctx.createRadialGradient(sx-r*0.3, sy-r*0.3, 1, sx, sy, r);
+  grad.addColorStop(0, lighten(u.color, 60));
+  grad.addColorStop(1, u.color);
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(sx, sy, r, 0, Math.PI*2);
+  ctx.fill();
+
+  // Border
+  ctx.strokeStyle = isHero ? '#ffffff' : (u.team === 'radiant' ? '#22ff88' : '#ff2244');
+  ctx.lineWidth = isHero ? 2.5 : 1.5;
+  ctx.stroke();
+
+  // Direction indicator
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(sx + Math.cos(u.angle)*r*0.7, sy + Math.sin(u.angle)*r*0.7);
+  ctx.stroke();
+
+  // HP bar
+  const bw = isHero ? 36 : 24;
+  ctx.fillStyle = '#111';
+  ctx.fillRect(sx - bw/2, sy - r - 10, bw, 4);
+  const hpCol = u.hp/u.maxHp > 0.5 ? '#22dd22' : u.hp/u.maxHp > 0.25 ? '#ddaa22' : '#dd2222';
+  ctx.fillStyle = hpCol;
+  ctx.fillRect(sx - bw/2, sy - r - 10, bw * (u.hp/u.maxHp), 4);
+
+  // Name (heroes only)
+  if (isHero || u.isAI) {
+    ctx.fillStyle = u.team === 'radiant' ? '#aaffcc' : '#ffaacc';
+    ctx.font = `bold ${isHero ? 11 : 10}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(u.name || '', sx, sy - r - 11);
+  }
+
+  // Silenced indicator
+  if (u.silenced > 0) {
+    ctx.fillStyle = 'rgba(170,68,255,0.6)';
+    ctx.beginPath();
+    ctx.arc(sx, sy, r+4, 0, Math.PI*2);
+    ctx.strokeStyle = '#aa44ff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+}
+
+function drawCreep(c) {
+  if (!c.alive) return;
+  const sx = c.x - camera.x, sy = c.y - camera.y;
+  if (sx < -20 || sx > canvas.width+20 || sy < -20 || sy > canvas.height+20) return;
+  ctx.fillStyle = c.color;
+  ctx.beginPath();
+  ctx.arc(sx, sy, c.radius, 0, Math.PI*2);
+  ctx.fill();
+  ctx.strokeStyle = c.team === 'radiant' ? '#44ff88' : '#ff4422';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.fillStyle = '#111';
+  ctx.fillRect(sx-12, sy-c.radius-8, 24, 3);
+  ctx.fillStyle = c.team === 'radiant' ? '#44ff88' : '#ff4422';
+  ctx.fillRect(sx-12, sy-c.radius-8, 24*(c.hp/c.maxHp), 3);
+}
+
+function drawProjectiles() {
+  for (const p of projectiles) {
+    const sx = p.x - camera.x, sy = p.y - camera.y;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(sx, sy, p.size, 0, Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.beginPath();
+    ctx.arc(sx-1, sy-1, p.size*0.4, 0, Math.PI*2);
+    ctx.fill();
+  }
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    const sx = p.x - camera.x, sy = p.y - camera.y;
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(sx, sy, p.size * p.life, 0, Math.PI*2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawClickTarget() {
+  if (!clickTarget || clickTarget.t <= 0) return;
+  ctx.strokeStyle = `rgba(100,200,255,${clickTarget.t})`;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(clickTarget.x, clickTarget.y, 15*(1-clickTarget.t+0.3), 0, Math.PI*2);
+  ctx.stroke();
+}
+
+// ===== MINIMAP =====
+function drawMinimap() {
+  const mw = 120, mh = 120;
+  mmCtx.fillStyle = '#0a1a0a';
+  mmCtx.fillRect(0, 0, mw, mh);
+
+  // Terrain basic
+  mmCtx.fillStyle = '#1a3010';
+  mmCtx.fillRect(0,0,mw,mh);
+  // River
+  mmCtx.fillStyle = '#1a3050';
+  for (let i = 0; i < 20; i++) {
+    mmCtx.fillRect(i*3, (20-i)*3, 3, 3);
+  }
+
+  const sx = tx => tx/PX_W * mw;
+  const sy = ty => ty/PX_H * mh;
+
+  // Towers
+  for (const t of towers) {
+    if (!t.alive) continue;
+    mmCtx.fillStyle = t.team === 'radiant' ? '#22dd66' : '#dd2244';
+    mmCtx.fillRect(sx(t.x)-2, sy(t.y)-2, 4, 4);
+  }
+
+  // Creeps
+  for (const c of creeps) {
+    if (!c.alive) continue;
+    mmCtx.fillStyle = c.team === 'radiant' ? '#44ff88' : '#ff4444';
+    mmCtx.fillRect(sx(c.x)-1, sy(c.y)-1, 2, 2);
+  }
+
+  // Enemy heroes
+  for (const en of enemies) {
+    if (!en.alive) continue;
+    mmCtx.fillStyle = '#ff2244';
+    mmCtx.beginPath();
+    mmCtx.arc(sx(en.x), sy(en.y), 3, 0, Math.PI*2);
+    mmCtx.fill();
+  }
+
+  // Player hero
+  mmCtx.fillStyle = '#4488ff';
+  mmCtx.beginPath();
+  mmCtx.arc(sx(hero.x), sy(hero.y), 4, 0, Math.PI*2);
+  mmCtx.fill();
+  mmCtx.strokeStyle = '#ffffff';
+  mmCtx.lineWidth = 1;
+  mmCtx.stroke();
+
+  // Camera viewport
+  mmCtx.strokeStyle = 'rgba(255,255,255,0.3)';
+  mmCtx.lineWidth = 1;
+  mmCtx.strokeRect(
+    sx(camera.x), sy(camera.y),
+    sx(canvas.width), sy(canvas.height)
+  );
+
+  // Minimap click -> camera jump
+}
+
+minimapCanvas.addEventListener('click', e => {
+  const rect = minimapCanvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) / 120;
+  const my = (e.clientY - rect.top) / 120;
+  camera.x = Math.max(0, Math.min(PX_W - canvas.width, mx*PX_W - canvas.width/2));
+  camera.y = Math.max(0, Math.min(PX_H - canvas.height, my*PX_H - canvas.height/2));
+});
+
+// ===== HUD UPDATE =====
+function updateHUD() {
+  const hpPct = hero.hp/hero.maxHp*100;
+  const mpPct = hero.mp/hero.maxMp*100;
+  const xpPct = hero.xp/hero.maxXp*100;
+  document.getElementById('hpBar').style.width = hpPct+'%';
+  document.getElementById('mpBar').style.width = mpPct+'%';
+  document.getElementById('xpBar').style.width = xpPct+'%';
+  document.getElementById('hpText').textContent = `${Math.ceil(hero.hp)}/${hero.maxHp}`;
+  document.getElementById('mpText').textContent = `${Math.ceil(hero.mp)}/${hero.maxMp}`;
+  document.getElementById('xpText').textContent = `${Math.ceil(hero.xp)}/${hero.maxXp}`;
+  document.getElementById('goldDisplay').textContent = Math.floor(gold);
+  document.getElementById('reliableGold').textContent = Math.floor(gold);
+  document.getElementById('kdaDisplay').textContent = `${hero.kills}/${deaths}/${assists}`;
+  document.getElementById('netWorth').textContent = Math.floor(gold + 2500);
+  document.getElementById('gpmDisplay').textContent = Math.floor(gold / Math.max(1, gameTime/60));
+
+  // Cooldowns
+  for (let i = 0; i < 4; i++) {
+    const el = document.getElementById('cd'+i);
+    if (abilityCooldowns[i] > 0) {
+      el.classList.remove('hidden');
+      el.textContent = Math.ceil(abilityCooldowns[i]);
+    } else {
+      el.classList.add('hidden');
+    }
+  }
+
+  // Clock
+  const mins = Math.floor(gameTime/60);
+  const secs = Math.floor(gameTime%60);
+  document.getElementById('clockDisplay').textContent = `${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`;
+  const isNight = (Math.floor(gameTime/300)%2===1);
+  document.getElementById('gametime').textContent = isNight ? '🌙 Night' : '☀️ Day';
+}
+
+function updateKills() {
+  document.getElementById('radiantScore').textContent = radiantKills;
+  document.getElementById('direScore').textContent = direKills;
+}
+
+// ===== PORTRAIT =====
+function drawPortrait() {
+  pCtx.fillStyle = '#1a0f3a';
+  pCtx.fillRect(0,0,120,120);
+  pCtx.fillStyle = '#4488ff';
+  pCtx.beginPath();
+  pCtx.arc(60,55,28,0,Math.PI*2);
+  pCtx.fill();
+  pCtx.strokeStyle = '#88aaff';
+  pCtx.lineWidth = 2;
+  pCtx.stroke();
+  // Hair
+  pCtx.fillStyle = '#ff6622';
+  pCtx.beginPath();
+  pCtx.ellipse(60,30,18,12,0,0,Math.PI*2);
+  pCtx.fill();
+  pCtx.fillStyle = '#ff8844';
+  pCtx.beginPath();
+  pCtx.ellipse(60,28,10,8,0,0,Math.PI*2);
+  pCtx.fill();
+  // Eyes
+  pCtx.fillStyle = '#ffcc00';
+  pCtx.beginPath();
+  pCtx.ellipse(52,52,4,5,0,0,Math.PI*2);
+  pCtx.fill();
+  pCtx.beginPath();
+  pCtx.ellipse(68,52,4,5,0,0,Math.PI*2);
+  pCtx.fill();
+  pCtx.fillStyle = '#000';
+  pCtx.beginPath();
+  pCtx.arc(53,52,2,0,Math.PI*2);
+  pCtx.fill();
+  pCtx.beginPath();
+  pCtx.arc(69,52,2,0,Math.PI*2);
+  pCtx.fill();
+  // Name
+  pCtx.fillStyle = '#ffcc88';
+  pCtx.font = 'bold 13px sans-serif';
+  pCtx.textAlign = 'center';
+  pCtx.textBaseline = 'bottom';
+  pCtx.fillText('LINA', 60, 118);
+}
+
+// ===== KILLFEED =====
+function addKillfeed(text, color) {
+  const kf = document.getElementById('killfeed');
+  const el = document.createElement('div');
+  el.className = 'kill-entry';
+  el.style.color = color || '#fff';
+  el.textContent = text;
+  kf.appendChild(el);
+  setTimeout(() => el.remove(), 5000);
+  if (kf.children.length > 6) kf.firstChild.remove();
+}
+
+// ===== NOTIFICATION =====
+function showNotif(text, danger) {
+  const el = document.getElementById('notification');
+  el.textContent = text;
+  el.style.color = danger ? '#ff4444' : '#ffcc44';
+  el.style.opacity = '1';
+  setTimeout(() => { el.style.opacity = '0'; }, 1500);
+}
+
+// ===== FLOATING NUMBERS =====
+function spawnFloatingText(sx, sy, text, color) {
+  const el = document.createElement('div');
+  el.className = 'dmg-num';
+  el.style.left = sx + 'px';
+  el.style.top = sy + 'px';
+  el.style.color = color;
+  el.textContent = text;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1000);
+}
+
+// ===== UTILITY =====
+function dist(x1,y1,x2,y2) { const dx=x2-x1,dy=y2-y1; return Math.sqrt(dx*dx+dy*dy); }
+function lighten(hex, amt) {
+  let r = parseInt(hex.slice(1,3),16)+amt, g = parseInt(hex.slice(3,5),16)+amt, b = parseInt(hex.slice(5,7),16)+amt;
+  r=Math.min(255,r); g=Math.min(255,g); b=Math.min(255,b);
+  return '#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('');
+}
+
+// ===== GAME LOOP =====
+let lastTime = 0;
+const hpRegen = 2.5, mpRegen = 4;
+const goldPerSec = 4;
+
+function update(dt) {
+  if (!dt || dt > 0.1) dt = 0.016;
+  gameTime += dt;
+  gold += goldPerSec * dt;
+
+  // Cooldowns
+  for (let i = 0; i < 4; i++) if (abilityCooldowns[i] > 0) abilityCooldowns[i] -= dt;
+
+  // Hero regen
+  if (hero.alive) {
+    hero.hp = Math.min(hero.maxHp, hero.hp + hpRegen * dt);
+    hero.mp = Math.min(hero.maxMp, hero.mp + mpRegen * dt);
+  }
+
+  // Hero movement
+  if (hero.alive && hero.targetX !== null) {
+    const dx = hero.targetX - hero.x, dy = hero.targetY - hero.y;
+    const d = Math.sqrt(dx*dx+dy*dy);
+    if (d > 5) {
+      const spd = hero.speed * dt;
+      hero.angle = Math.atan2(dy, dx);
+      hero.x += (dx/d) * spd;
+      hero.y += (dy/d) * spd;
+      hero.moving = true;
+    } else {
+      hero.targetX = null;
+      hero.moving = false;
+    }
+    hero.x = Math.max(0, Math.min(PX_W, hero.x));
+    hero.y = Math.max(0, Math.min(PX_H, hero.y));
+  }
+
+  // WASD camera
+  const camSpd = 400 * dt;
+  if (keys['arrowleft'] || keys['a']) camera.x = Math.max(0, camera.x - camSpd);
+  if (keys['arrowright'] || keys['d']) camera.x = Math.min(PX_W - canvas.width, camera.x + camSpd);
+  if (keys['arrowup'] || keys['w']) camera.y = Math.max(0, camera.y - camSpd);
+  if (keys['arrowdown'] || keys['s']) camera.y = Math.min(PX_H - canvas.height, camera.y + camSpd);
+
+  // Creep spawning every 30s
+  creepTimer += dt;
+  if (creepTimer > 30) { creepTimer = 0; spawnCreepWave(); }
+
+  updateCreeps(dt);
+  updateAI(dt);
+
+  // Projectiles
+  for (let i = projectiles.length-1; i >= 0; i--) {
+    const p = projectiles[i];
+    if (!p.target || !p.target.alive) { projectiles.splice(i,1); continue; }
+    const dx = p.target.x - p.x, dy = p.target.y - p.y;
+    const d = Math.sqrt(dx*dx+dy*dy);
+    if (d < 12) {
+      p.onHit && p.onHit();
+      projectiles.splice(i,1);
+    } else {
+      p.x += (dx/d)*p.speed*dt*60;
+      p.y += (dy/d)*p.speed*dt*60;
+    }
+  }
+
+  // Particles
+  for (let i = particles.length-1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx; p.y += p.vy;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i,1);
+  }
+
+  // Click indicator
+  if (clickTarget) clickTarget.t -= dt * 2;
+
+  // Update angles for enemies
+  for (const en of enemies) {
+    if (hero.alive) en.angle = Math.atan2(hero.y-en.y, hero.x-en.x);
+  }
+  for (const c of creeps) {
+    if (c.pathIndex < c.path.length) {
+      const pt = c.path[c.pathIndex];
+      c.angle = Math.atan2(pt.y-c.y, pt.x-c.x);
+    }
+  }
+
+  // Automated chat messages
+  if (Math.floor(gameTime) % 45 === 0 && Math.floor(gameTime) > 5) {
+    const msgs = ['gl hf!', 'nice game', 'gg', 'ez mid', 'gank please', 'inv top', 'b b b', 'oom'];
+    const names = ['Invoker', 'Axe', 'All'];
+    const name = names[Math.floor(Math.random()*names.length)];
+    const msg = msgs[Math.floor(Math.random()*msgs.length)];
+    const chat = document.getElementById('chat');
+    const el = document.createElement('div');
+    el.className = 'chat-line';
+    el.textContent = `${name}: ${msg}`;
+    chat.appendChild(el);
+    setTimeout(() => el.remove(), 8000);
+    if (chat.children.length > 5) chat.firstChild.remove();
+  }
+}
+
+function render() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  drawMap();
+  drawTowers();
+  drawAncients();
+
+  for (const c of creeps) drawCreep(c);
+  for (const en of enemies) drawUnit(en, false);
+  drawUnit(hero, true);
+
+  drawProjectiles();
+  drawParticles();
+  drawClickTarget();
+
+  // Ability area indicator
+  if (selectedAbility >= 0) {
+    const mx = canvas.width/2, my = canvas.height/2;
+    ctx.strokeStyle = abilityColors[selectedAbility];
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5,5]);
+    ctx.globalAlpha = 0.5;
+    ctx.beginPath();
+    ctx.arc(hero.x-camera.x, hero.y-camera.y, [200,600,300,700][selectedAbility], 0, Math.PI*2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+  }
+
+  updateHUD();
+  drawMinimap();
+}
+
+function gameLoop(timestamp) {
+  const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+  lastTime = timestamp;
+  update(dt);
+  render();
+  requestAnimationFrame(gameLoop);
+}
+
+// ===== INIT =====
+drawPortrait();
+centerCamera();
+spawnCreepWave();
+setTimeout(() => addKillfeed('🗡️ First Blood!', '#ff8800'), 10000);
+setTimeout(() => addKillfeed('⚔️ Creep wave spawned', '#aaa'), 1000);
+addKillfeed('🌿 Radiant vs 💀 Dire', '#ccc');
+showNotif('Welcome to Dota!');
+
+// Tooltip on abilities
+document.querySelectorAll('.ability-slot').forEach((el, i) => {
+  el.addEventListener('mouseenter', e => {
+    const tt = document.getElementById('tooltip');
+    document.getElementById('ttTitle').textContent = abilityNames[i];
+    document.getElementById('ttDesc').textContent = abilityDescs[i];
+    document.getElementById('ttMana').textContent = '💎 Mana: ' + abilityManaCost[i];
+    document.getElementById('ttCD').textContent = '⏱ Cooldown: ' + abilityMaxCD[i] + 's';
+    tt.style.display = 'block';
+    tt.style.left = (e.clientX+10)+'px';
+    tt.style.top = (e.clientY-60)+'px';
+  });
+  el.addEventListener('mouseleave', () => {
+    document.getElementById('tooltip').style.display = 'none';
+  });
+});
+
+window.addEventListener('resize', () => {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight - 120;
+});
+
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
