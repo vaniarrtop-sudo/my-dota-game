@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<!-- saved from url=(0032)http://127.0.0.1:8765/index.html -->
+<html lang="ru"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Симулятор курьерской службы</title>
+    <link rel="stylesheet" href="./Симулятор курьерской службы_files/styles.css">
+  </head>
+  <body data-mobile-view="desktop" data-device="desktop">
+    <div class="menu-overlay hidden" id="menuOverlay">
+      <section class="menu-card">
+        <p class="eyebrow">Бизнес-демо</p>
+        <h1>Курьерская служба</h1>
+        <p class="menu-text">
+          Построй доставку за 10 дней: держи рейтинг, выполняй план и открой все улучшения.
+        </p>
+        <div class="menu-actions">
+          <button id="startButton" type="button">Новая игра</button>
+          <button id="continueButton" type="button">Продолжить</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="result-overlay hidden" id="resultOverlay">
+      <section class="menu-card">
+        <p class="eyebrow" id="resultEyebrow">Итог</p>
+        <h1 id="resultTitle">Смена завершена</h1>
+        <p class="menu-text" id="resultText">Результат кампании.</p>
+        <div class="menu-actions">
+          <button id="resultRestartButton" type="button">Начать заново</button>
+          <button id="resultCloseButton" type="button">Вернуться</button>
+        </div>
+      </section>
+    </div>
+
+    <main class="game-shell">
+      <section class="topbar" aria-label="Панель состояния">
+        <div class="brand">
+          <p class="eyebrow">День <span id="day">1</span></p>
+          <h1>Курьерская служба</h1>
+          <p class="subtitle">Принимай заказы, держи рейтинг и расширяй парк курьеров.</p>
+        </div>
+        <div class="stats">
+          <div class="stat"><span>Деньги</span><strong id="money">$250</strong></div>
+          <div class="stat"><span>Репутация</span><strong id="reputation">42</strong></div>
+          <div class="stat"><span>Курьеры</span><strong id="courierCount">1</strong></div>
+        </div>
+      </section>
+
+      <section class="layout">
+        <aside class="panel orders-panel" aria-label="Заказы">
+          <div class="panel-head">
+            <h2>Заказы</h2>
+            <button id="newDayButton" type="button">Новый день</button>
+          </div>
+          <div class="shift-card">
+            <div>
+              <span>Цель смены</span>
+              <strong id="dailyTarget">$0 / $650</strong>
+            </div>
+            <div class="progress-track">
+              <div id="targetProgress" class="progress-fill" style="width: 0%;"></div>
+            </div>
+          </div>
+          <div class="campaign-card">
+            <div>
+              <span>Кампания</span>
+              <strong id="campaignGoal">День 1/10 / $250 из $5000</strong>
+            </div>
+            <div class="progress-track">
+              <div id="campaignProgress" class="progress-fill campaign-fill" style="width: 5%;"></div>
+            </div>
+          </div>
+          <div id="ordersList" class="orders-list"><article class="order safe">
+      <div class="order-top">
+        <div class="route-title">
+          <strong>Север -&gt; Порт</strong>
+          <small>срочные вызовы / 3 пос.</small>
+        </div>
+        <span class="badge safe">Бережно</span>
+      </div>
+      <div class="order-meta">
+        <div class="order-row"><span>Оплата</span><strong>$110</strong></div>
+        <div class="order-row"><span>До штрафа</span><strong>19 сек.</strong></div>
+      </div>
+      <button type="button">Отправить</button>
+    </article><article class="order safe">
+      <div class="order-top">
+        <div class="route-title">
+          <strong>Парк -&gt; Север</strong>
+          <small>бережные клиенты / 3 пос.</small>
+        </div>
+        <span class="badge safe">Бережно</span>
+      </div>
+      <div class="order-meta">
+        <div class="order-row"><span>Оплата</span><strong>$101</strong></div>
+        <div class="order-row"><span>До штрафа</span><strong>19 сек.</strong></div>
+      </div>
+      <button type="button">Отправить</button>
+    </article><article class="order fast">
+      <div class="order-top">
+        <div class="route-title">
+          <strong>Порт -&gt; Склад</strong>
+          <small>дальние рейсы / 1 пос.</small>
+        </div>
+        <span class="badge fast">Срочно</span>
+      </div>
+      <div class="order-meta">
+        <div class="order-row"><span>Оплата</span><strong>$159</strong></div>
+        <div class="order-row"><span>До штрафа</span><strong>3 сек.</strong></div>
+      </div>
+      <button type="button">Отправить</button>
+    </article><article class="order normal">
+      <div class="order-top">
+        <div class="route-title">
+          <strong>Порт -&gt; Парк</strong>
+          <small>дальние рейсы / 2 пос.</small>
+        </div>
+        <span class="badge normal">Обычно</span>
+      </div>
+      <div class="order-meta">
+        <div class="order-row"><span>Оплата</span><strong>$142</strong></div>
+        <div class="order-row"><span>До штрафа</span><strong>10 сек.</strong></div>
+      </div>
+      <button type="button">Отправить</button>
+    </article></div>
+        </aside>
+
+        <section class="map-panel" aria-label="Карта города">
+          <div class="map-hud">
+            <div><span>Спрос</span><strong id="demand">Обычный</strong></div>
+            <div><span>Сервис</span><strong id="serviceScore">42%</strong></div>
+            <div><span>Доставлено</span><strong id="deliveredToday">0</strong></div>
+            <div><span>Статус</span><strong id="companyStatus">Старт</strong></div>
+          </div>
+          <canvas id="cityCanvas" width="948" height="937"></canvas>
+          <div class="ticker" id="ticker">Демо началось. Цель кампании: $5000 за 10 дней.</div>
+        </section>
+
+        <aside class="panel management-panel" aria-label="Управление">
+          <div class="panel-head"><h2>Управление</h2></div>
+          <div class="event-card">
+            <span>Событие смены</span>
+            <strong id="activeEvent">Обычный поток</strong>
+            <p id="eventText">Город просыпается. Заказы идут ровно.</p>
+          </div>
+          <div class="couriers" id="couriersList"><article class="courier">
+      <div class="courier-top">
+        <strong>Артем</strong>
+        <span class="status-free">Свободен</span>
+      </div>
+      <div class="courier-meta">
+        <span>Ожидает заказ</span>
+        <span>Транспорт: ур. 1 / Реклама: ур. 0</span>
+      </div>
+    </article></div>
+
+          <div class="upgrade-box">
+            <h3>Развитие</h3>
+            <button id="hireButton" type="button">Нанять курьера <span id="hirePrice">$180</span></button>
+            <button id="bikeButton" type="button">Улучшить транспорт <span id="bikePrice">$120</span></button>
+            <button id="dispatchButton" type="button">Диспетчерская <span id="dispatchPrice">$160</span></button>
+            <button id="marketingButton" type="button">Реклама <span id="marketingPrice">$140</span></button>
+            <button id="insuranceButton" type="button">Страховка <span id="insurancePrice">$220</span></button>
+          </div>
+
+          <div class="save-box">
+            <button id="saveButton" type="button">Сохранить</button>
+            <button id="resetButton" type="button">Сбросить</button>
+          </div>
+
+          <div class="log-box">
+            <h3>Журнал</h3>
+            <div id="logList" class="log-list"><div class="log-entry">Клиент отменил заказ Склад -&gt; Порт.</div><div class="log-entry">Клиент отменил заказ Порт -&gt; Центр.</div><div class="log-entry">Клиент отменил заказ Север -&gt; Порт.</div><div class="log-entry">Клиент отменил заказ Север -&gt; Порт.</div><div class="log-entry">Смена открыта. Первый курьер готов к работе.</div></div>
+          </div>
+        </aside>
+      </section>
+
+      <nav class="mobile-tabs" aria-label="Мобильная навигация">
+        <button class="mobile-tab active" type="button" data-view="map">Карта</button>
+        <button class="mobile-tab" type="button" data-view="orders">Заказы</button>
+        <button class="mobile-tab" type="button" data-view="base">База</button>
+      </nav>
+    </main>
+
+    <script src="./Симулятор курьерской службы_files/game.js.Без названия"></script>
+  
+
+</body></html>
